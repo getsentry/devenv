@@ -51,7 +51,9 @@ Clones any GitHub repository in the form `[org]/[reponame]` over SSH into your c
 
 `devenv sync`
 
-Runs the repo's `sync.py` from the [repo config directory](#repository-configuration). `sync.py` defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
+In repos that opt into [mise](#mise), runs `mise install`, then runs the repo's `sync.py` in the mise environment if that script exists. Other repos run `sync.py` directly.
+
+`sync.py` lives in the [repo config directory](#repository-configuration) and defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
 
 - install any tools the repo needs
 - create the dev environment, or bring it up to date
@@ -133,6 +135,8 @@ The [examples](#examples) show the other sections.
 ## Examples
 
 Skip to:
+
+- [mise](#mise)
 - [direnv](#direnv)
 - [python](#python)
 - [node](#node)
@@ -141,9 +145,26 @@ Skip to:
 - [gcloud](#gcloud)
 - [terraform](#terraform)
 
+### mise
+
+To try mise in a checkout, add `mise.toml` at the Git root. Commit the file to share the configuration. This example pins Node for the checkout.
+
+```toml
+[tools]
+node = "24.11.1"
+```
+
+Devenv also recognizes `.mise.toml`, `mise/config.toml`, `.mise/config.toml`, `.config/mise.toml`, and either `config.toml` or `mise.toml` in `.config/mise/`. All paths are relative to the Git root.
+
+Run `devenv sync` in an existing checkout. A fresh `devenv fetch` runs sync for you. Devenv reuses mise from your `PATH`, `~/.local/bin/mise`, or this checkout's `.devenv/bin/mise`. If mise is missing, devenv downloads the official installer from GitHub Releases. The installer selects a release, verifies the binary download, and installs it at `.devenv/bin/mise`. If mise asks you to trust the config, review it, run `mise trust` from the repo root, and retry sync.
+
+Move tools one at a time. For each tool you move, remove its old installer from `sync.py`, retire its old shims in `.devenv/bin`, and call the tool by name in the remaining setup steps. Keep using `sync.py` for work such as installing project dependencies and running migrations.
+
+You can keep your existing direnv setup. Run `mise exec -- node --version` to check the pin, or use `mise exec -- <command>` to run another command in the repo's mise environment. If your shell can't find mise, use the path to the executable, such as `.devenv/bin/mise`. To move interactive shell setup to mise too, see the [mise guide to migrating from direnv](https://mise.jdx.dev/direnv.html).
+
 ### direnv
 
-Every repo needs a minimal `[reporoot]/.envrc`:
+To put devenv and the repo's tools on your shell's `PATH` with direnv, add this to `[reporoot]/.envrc`.
 
 ```bash
 if [[ -f "${PWD}/.env" ]]; then
