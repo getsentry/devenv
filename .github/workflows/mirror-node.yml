@@ -29,9 +29,9 @@ jobs:
           persist-credentials: false
       - run: .github/mirror/node.sh v26.13.1 --dry-run
 
-  # The uploader is trusted per repository, not per workflow or ref, so this
-  # gate keeps PR code away from credentials but does not stop someone with
-  # push access from adding another workflow that requests them.
+  # security-as-code grants the uploader only to this file on refs/heads/main,
+  # so renaming or moving the file breaks authentication until that grant is
+  # updated too.
   upload:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
