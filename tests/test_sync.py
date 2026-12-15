@@ -61,12 +61,20 @@ case "$1" in
         export PATH="$PWD/tools:$PATH" HOME="$PWD/home" MISE_TEST_ENV=active
         exec "$@"
         ;;
+    tasks)
+        [ "$2 $3" = "info setup" ] && [ -f has-setup ] || exit 1
+        ;;
+    run)
+        [ "$2" = setup ] || exit 1
+        : > ran-setup
+        if [ -f fail-setup ]; then exit 19; fi
+        ;;
     --version) echo "test mise" ;;
     *) exit 1 ;;
 esac
 """)
     mise.chmod(0o755)
-    monkeypatch.setattr("devenv.lib.mise.ensure", lambda reporoot: str(mise))
+    monkeypatch.setattr("devenv.lib.mise.ensure", lambda: str(mise))
     return root
 
 
@@ -93,6 +101,26 @@ def test_mise_only(repo: Path, config: str) -> None:
     assert run_sync(repo) == 0
     assert (repo / "installed").is_file()
     assert Path.cwd() == repo / "subdir"
+
+
+def test_mise_setup_task_runs_after_install(repo: Path) -> None:
+    (repo / "mise.toml").touch()
+    (repo / "has-setup").touch()
+    assert run_sync(repo) == 0
+    assert (repo / "installed").is_file()
+    assert (repo / "ran-setup").is_file()
+
+    (repo / "fail-setup").touch()
+    assert run_sync(repo) == 19
+
+
+def test_sync_hook_replaces_setup_task(repo: Path) -> None:
+    (repo / "mise.toml").touch()
+    (repo / "has-setup").touch()
+    (repo / ".devenv").mkdir()
+    (repo / ".devenv/sync.py").write_text("def main(context): return 0")
+    assert run_sync(repo) == 0
+    assert not (repo / "ran-setup").exists()
 
 
 @pytest.mark.parametrize("other_mise_on_path", (False, True))

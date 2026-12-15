@@ -51,7 +51,7 @@ Clones any GitHub repository in the form `[org]/[reponame]` over SSH into your c
 
 `devenv sync`
 
-In repos that opt into [mise](#mise), runs `mise install`, then runs the repo's `sync.py` in the mise environment if that script exists. Other repos run `sync.py` directly.
+In repos that opt into [mise](#mise), runs `mise install`, then runs the repo's `sync.py` in the mise environment if that script exists, or else the repo's `setup` mise task if it defines one. Other repos run `sync.py` directly.
 
 `sync.py` lives in the [repo config directory](#repository-configuration) and defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
 
@@ -96,6 +96,7 @@ Everything devenv needs is in `~/.local/share/sentry-devenv`.
 
 - `devenv` itself
 - `direnv`, if direnv was not already on your PATH. devenv relies on direnv and a minimal [`[reporoot]/.envrc`](#direnv) to add `[reporoot]/.devenv/bin` to PATH.
+- `mise`, if mise was not already on your PATH or at `~/.local/bin/mise`. devenv installs the latest release with the official installer, which verifies the download. After that, `mise self-update` updates it.
 - on macOS only, the global tools: the `docker` CLI, `colima`, and `lima`. On Linux, install docker engine yourself. `devenv bootstrap` exits if it is missing.
 
 devenv also installs the [Sentry CLI](https://cli.sentry.dev) where its own installer would (`$SENTRY_INSTALL_DIR`, else usually `~/.local/bin`), unless it's already there, and adds that dir to PATH in your shell rc. It isn't linked into `~/.local/share/sentry-devenv/bin`: in a sentry checkout, the virtualenv's server `sentry` has to win, and it hands commands it doesn't have to the Sentry CLI. After that, the CLI updates itself (`sentry cli upgrade`).
@@ -147,20 +148,23 @@ Skip to:
 
 ### mise
 
-To try mise in a checkout, add `mise.toml` at the Git root. Commit the file to share the configuration. This example pins Node for the checkout.
+devenv is moving to [mise](https://mise.jdx.dev/). A migrated repo has a `mise.toml` at the Git root that pins its tools, and a committed `mise.lock` generated with `mise lock`. A `setup` task runs the steps that `sync.py` used to run, such as installing dependencies.
 
 ```toml
 [tools]
 node = "24.11.1"
+
+[tasks.setup]
+run = ["pnpm install --frozen-lockfile"]
 ```
 
 Devenv also recognizes `.mise.toml`, `mise/config.toml`, `.mise/config.toml`, `.config/mise.toml`, and either `config.toml` or `mise.toml` in `.config/mise/`. All paths are relative to the Git root.
 
-Run `devenv sync` in an existing checkout. A fresh `devenv fetch` runs sync for you. Devenv reuses mise from your `PATH`, `~/.local/bin/mise`, or this checkout's `.devenv/bin/mise`. If mise is missing, devenv downloads the official installer from GitHub Releases. The installer selects a release, verifies the binary download, and installs it at `.devenv/bin/mise`. If mise asks you to trust the config, review it, run `mise trust` from the repo root, and retry sync.
+In a repo with a mise config, `devenv sync` runs `mise install`. Then it runs the repo's `sync.py` in the mise environment if that script exists, or else `mise run setup` if the repo defines a `setup` task. A fresh `devenv fetch` runs sync for you. `mise run setup` does the same without devenv.
 
-Move tools one at a time. For each tool you move, remove its old installer from `sync.py`, retire its old shims in `.devenv/bin`, and call the tool by name in the remaining setup steps. Keep using `sync.py` for work such as installing project dependencies and running migrations.
+To migrate a repo in steps, move tools from `sync.py` to `mise.toml` one at a time. For each tool you move, remove its old installer from `sync.py`, retire its old shims in `.devenv/bin`, and call the tool by name in the remaining setup steps. When `sync.py` only installs dependencies, move those steps to the `setup` task and delete `sync.py`.
 
-You can keep your existing direnv setup. Run `mise exec -- node --version` to check the pin, or use `mise exec -- <command>` to run another command in the repo's mise environment. If your shell can't find mise, use the path to the executable, such as `.devenv/bin/mise`. To move interactive shell setup to mise too, see the [mise guide to migrating from direnv](https://mise.jdx.dev/direnv.html).
+Run a pinned tool with `mise exec -- <command>`, or a task with `mise run <task>`. Neither needs shell activation or direnv. To move interactive shell setup to mise too, see the [mise guide to migrating from direnv](https://mise.jdx.dev/direnv.html).
 
 ### direnv
 

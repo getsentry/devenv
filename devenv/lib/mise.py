@@ -6,38 +6,32 @@ import tempfile
 import urllib.request
 
 from devenv import constants
-from devenv.lib import fs
 from devenv.lib import proc
 
+_installer_url = (
+    "https://github.com/jdx/mise/releases/latest/download/install.sh"
+)
 
-def ensure(reporoot: str) -> str:
-    """Find mise, or install it in this checkout's .devenv/bin."""
-    repo_bin = f"{reporoot}/.devenv/bin"
-    for path in (*os.get_exec_path(), f"{constants.home}/.local/bin", repo_bin):
+
+def ensure() -> str:
+    """Find mise, or install the latest release into devenv's global bin."""
+    bindir = f"{constants.root}/bin"
+    for path in (*os.get_exec_path(), f"{constants.home}/.local/bin", bindir):
         binary = shutil.which("mise", path=path or os.curdir)
         if binary:
-            # A fetch started inside another checkout inherits its direnv PATH.
-            bindir = os.path.realpath(path)
-            if bindir.endswith("/.devenv/bin") and bindir != os.path.realpath(
-                repo_bin
-            ):
-                continue
             return os.path.abspath(binary)
 
     if not (constants.DARWIN or constants.LINUX):
         raise SystemExit(
-            f"Install mise for {constants.SYSTEM_MACHINE} and run devenv sync again: "
+            f"Install mise for {constants.SYSTEM_MACHINE}: "
             "https://mise.jdx.dev/installing-mise.html"
         )
-    binroot = fs.ensure_binroot(os.path.abspath(reporoot))
-    binary = f"{binroot}/mise"
-    print(f"Installing mise into {binroot}...")
-    with tempfile.TemporaryDirectory(dir=binroot) as tmpd:
+    os.makedirs(bindir, exist_ok=True)
+    binary = f"{bindir}/mise"
+    print(f"Installing the latest mise into {bindir}...")
+    with tempfile.TemporaryDirectory(dir=bindir) as tmpd:
         installer = f"{tmpd}/install.sh"
-        urllib.request.urlretrieve(
-            "https://github.com/jdx/mise/releases/latest/download/install.sh",
-            installer,
-        )
+        urllib.request.urlretrieve(_installer_url, installer)
         staged = f"{tmpd}/mise"
         proc.run(
             ("/bin/sh", installer),

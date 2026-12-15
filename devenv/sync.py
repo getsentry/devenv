@@ -40,31 +40,46 @@ def _run_hook(repo: Repository, coderoot: str) -> int:
 
 
 def _sync_with_mise(repo: Repository, context: Context, has_hook: bool) -> int:
-    binary = mise.ensure(repo.path)
-    commands: list[tuple[str, ...]] = [(binary, "install")]
-    if has_hook:
-        hook = (sys.executable, "-P", "-m", "devenv.sync", context["code_root"])
-        if context.get("report_errors"):
-            hook += ("--report-errors",)
-        commands.append((binary, "exec", "--", *hook))
-
+    binary = mise.ensure()
     env = {**constants.user_environ, **proc.base_env}
-    # Fetch can inherit another checkout's mise from direnv. A hook calling
-    # mise by name should get the same one that launched it.
+    # A hook or setup task that calls mise by name gets the mise devenv runs.
     bindir = os.path.dirname(binary)
     path_mise = shutil.which("mise", path=env["PATH"])
     if path_mise is None:
         env["PATH"] += os.pathsep + bindir
     elif os.path.abspath(path_mise) != binary:
         env["PATH"] = bindir + os.pathsep + env["PATH"]
-    for cmd in commands:
-        if constants.DEBUG:
-            proc.xtrace(cmd)
-        sys.stdout.flush()
-        rc = subprocess.run(cmd, cwd=repo.path, env=env).returncode
-        if rc:
-            return rc
+
+    rc = _run(binary, "install", reporoot=repo.path, env=env)
+    if rc:
+        return rc
+    if has_hook:
+        hook = (sys.executable, "-P", "-m", "devenv.sync", context["code_root"])
+        if context.get("report_errors"):
+            hook += ("--report-errors",)
+        return _run(binary, "exec", "--", *hook, reporoot=repo.path, env=env)
+    # mise install trusted the config, so mise can read its tasks now.
+    if _has_setup_task(binary, repo.path, env):
+        return _run(binary, "run", "setup", reporoot=repo.path, env=env)
     return 0
+
+
+def _run(*cmd: str, reporoot: str, env: dict[str, str]) -> int:
+    if constants.DEBUG:
+        proc.xtrace(cmd)
+    sys.stdout.flush()
+    return subprocess.run(cmd, cwd=reporoot, env=env).returncode
+
+
+def _has_setup_task(binary: str, reporoot: str, env: dict[str, str]) -> bool:
+    result = subprocess.run(
+        (binary, "tasks", "info", "setup"),
+        cwd=reporoot,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return result.returncode == 0
 
 
 @require_repo

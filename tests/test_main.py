@@ -18,6 +18,7 @@ def test(tmp_path: str) -> None:
         patch("devenv.bootstrap.limactl.install_global"),
         patch("devenv.bootstrap.sentry_cli.install"),
         patch("devenv.bootstrap.direnv.install"),
+        patch("devenv.bootstrap.mise.ensure"),
     ):
         config_path = f"{tmp_path}/.config/sentry-devenv/config.ini"
         coderoot = f"{tmp_path}/code"
