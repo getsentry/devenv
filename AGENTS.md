@@ -11,7 +11,7 @@ Co-Authored-By: <agent and model> <email>
 
 ## Commands
 
-- Set up: `uv sync`
+- Set up: `mise run setup`. `mise.toml` pins uv, and CI's `test`, `lint`, and `build` workflows install it from `mise.lock`.
 - Test: `uv run pytest tests/`
 - Test with coverage, as CI runs it: `uv run coverage erase && uv run coverage run -m pytest && uv run coverage report`
 - Lint, format, and type-check (ruff, ty, shellcheck): `uv run prek run --all-files`
