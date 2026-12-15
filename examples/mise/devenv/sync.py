@@ -26,7 +26,7 @@ def find_mise() -> str | None:
         f"{home}/.local/share/sentry-devenv/bin",
     ):
         binary = shutil.which("mise", path=path or os.curdir)
-        if binary:
+        if binary is not None:
             return os.path.abspath(binary)
     return None
 
