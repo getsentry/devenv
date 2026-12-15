@@ -1,0 +1,10 @@
+# Config for zizmor (https://docs.zizmor.sh), the GitHub Actions linter that
+# prek and the zizmor workflow run. Each ignore is a finding we accept on
+# purpose; say why when you add one.
+rules:
+  dangerous-triggers:
+    ignore:
+      # Uses pull_request_target so craft can comment on fork PRs. The craft
+      # reusable workflow downloads craft from its releases and only reads git
+      # metadata and .craft.yml from the PR; it never runs PR code.
+      - changelog-preview.yml

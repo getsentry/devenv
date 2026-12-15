@@ -9,25 +9,33 @@ on:
       force:
         description: Force a release even when there are release-blockers (optional)
         required: false
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Checkout and craft use the release bot token below, not GITHUB_TOKEN.
+    permissions:
+      contents: read
     name: "Release a new version"
     steps:
       - name: Get auth token
         id: token
-        uses: actions/create-github-app-token@5d869da34e18e7287c1daad50e0b8ea0f506ce69 # v1.11.0
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1.12.0
         with:
           app-id: ${{ vars.SENTRY_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.SENTRY_RELEASE_BOT_PRIVATE_KEY }}
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+          # craft pushes the release branch here and opens the request in publish.
+          owner: getsentry
+          repositories: devenv,publish
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: read
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           token: ${{ steps.token.outputs.token }}
           fetch-depth: 0
+          persist-credentials: true # craft pushes the release branch with git
       - name: Prepare release
         uses: getsentry/craft@2e29b0819113d334c15da3d8cac2138cb9dc111a # 3.9.0
         env:
