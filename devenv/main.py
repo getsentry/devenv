@@ -23,9 +23,7 @@ from devenv.lib.modules import ExitCode
 from devenv.lib.repository import Repository
 
 
-def devenv(
-    argv: Sequence[str], config_path: str, *, report_errors: bool = False
-) -> ExitCode:
+def devenv(argv: Sequence[str], config_path: str) -> ExitCode:
     # determine current repo, if applicable
     fake_reporoot = os.getenv("CI_DEVENV_INTEGRATION_FAKE_REPOROOT")
     if fake_reporoot:
@@ -86,7 +84,6 @@ def devenv(
         "config_path": config_path,
         "code_root": code_root,
         "repo": Repository(current_root) if current_root else None,
-        "report_errors": report_errors,
     }
 
     command_actions = {info.command: info.action for info in modinfo_list}
@@ -95,7 +92,12 @@ def devenv(
     return action(context, remainder)
 
 
-def init_sentry_sdk() -> None:
+def main() -> ExitCode:
+    if user == "root":
+        raise SystemExit("You shouldn't be running devenv as root.")
+
+    import sys
+
     import sentry_sdk
 
     sentry_sdk.init(
@@ -105,17 +107,7 @@ def init_sentry_sdk() -> None:
         traces_sample_rate=1.0,
     )
 
-
-def main() -> ExitCode:
-    if user == "root":
-        raise SystemExit("You shouldn't be running devenv as root.")
-
-    import sys
-
-    init_sentry_sdk()
-    return devenv(
-        sys.argv, f"{home}/.config/sentry-devenv/config.ini", report_errors=True
-    )
+    return devenv(sys.argv, f"{home}/.config/sentry-devenv/config.ini")
 
 
 if __name__ == "__main__":

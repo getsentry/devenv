@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -18,7 +19,8 @@ from devenv.lib.modules import require_repo
 from devenv.lib.repository import Repository
 
 
-def _run_hook(repo: Repository, coderoot: str) -> int:
+def run_hook(repo: Repository, coderoot: str) -> int:
+    """Run the repo's sync.py in this process."""
     spec = importlib.util.spec_from_file_location(
         "sync", f"{repo.config_path}/sync.py"
     )
@@ -54,12 +56,11 @@ def _sync_with_mise(repo: Repository, context: Context, has_hook: bool) -> int:
     if rc:
         return rc
     if has_hook:
-        hook = (sys.executable, "-P", "-m", "devenv.sync", context["code_root"])
-        if context.get("report_errors"):
-            hook += ("--report-errors",)
+        hook = (sys.executable, "-P", "-m", "devenv.sync_hook")
+        hook += ("--coderoot", context["code_root"])
         return _run(binary, "exec", "--", *hook, reporoot=repo.path, env=env)
     # mise install trusted the config, so mise can read its tasks now.
-    if _has_setup_task(binary, repo.path, env):
+    if _repo_defines_setup(binary, repo.path, env):
         return _run(binary, "run", "setup", reporoot=repo.path, env=env)
     return 0
 
@@ -71,15 +72,31 @@ def _run(*cmd: str, reporoot: str, env: dict[str, str]) -> int:
     return subprocess.run(cmd, cwd=reporoot, env=env).returncode
 
 
-def _has_setup_task(binary: str, reporoot: str, env: dict[str, str]) -> bool:
+def _repo_defines_setup(
+    binary: str, reporoot: str, env: dict[str, str]
+) -> bool:
+    # mise also resolves tasks from global and parent configs. Run setup
+    # only when the task that mise would run comes from this checkout.
+    cmd = (binary, "tasks", "ls", "--json", "--hidden")
     result = subprocess.run(
-        (binary, "tasks", "info", "setup"),
-        cwd=reporoot,
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        cmd, cwd=reporoot, env=env, stdout=subprocess.PIPE, text=True
     )
-    return result.returncode == 0
+    try:
+        if result.returncode:
+            raise ValueError(f"exit code {result.returncode}")
+        tasks = json.loads(result.stdout)
+        sources = [task["source"] for task in tasks if task["name"] == "setup"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise SystemExit(
+            f"devenv cannot tell whether {reporoot} defines a setup task: "
+            f"`{proc.quote(cmd)}` failed ({e}). Fix the error above, then "
+            "run devenv sync again."
+        ) from None
+    root = os.path.realpath(reporoot)
+    return any(
+        os.path.commonpath((root, os.path.realpath(source))) == root
+        for source in sources
+    )
 
 
 @require_repo
@@ -96,20 +113,9 @@ def main(context: Context, argv: Sequence[str] | None = None) -> int:
     repo.check_minimum_version()
     if use_mise:
         return _sync_with_mise(repo, context, has_hook)
-    return _run_hook(repo, context["code_root"])
+    return run_hook(repo, context["code_root"])
 
 
 module_info = DevModuleInfo(
     action=main, name=__name__, command="sync", help="Resyncs the environment."
 )
-
-
-if __name__ == "__main__":
-    if sys.argv[2:] == ["--report-errors"]:
-        from devenv.main import init_sentry_sdk
-
-        init_sentry_sdk()
-    # mise exec starts this interpreter with the repo's environment already
-    # loaded. Keep its tool paths ahead of the global bins passed to mise.
-    proc.base_path = proc.base_env["PATH"] = os.environ["PATH"]
-    raise SystemExit(_run_hook(Repository(os.getcwd()), sys.argv[1]))
