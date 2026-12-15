@@ -48,7 +48,9 @@ def sync(repo: Path) -> int:
         "repo": repo.name,
         "coderoot": str(repo.parent),
     }
-    return module.main(context)
+    rc = module.main(context)
+    assert isinstance(rc, int)
+    return rc
 
 
 def test_runs_setup_with_mise_on_path(
