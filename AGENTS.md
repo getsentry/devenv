@@ -36,7 +36,7 @@ When you change devenv's internal Python pin or its Colima or Lima versions, smo
 - Use `constants.DARWIN` and `constants.LINUX` for platform checks.
 - macOS gets the global tools (brew, docker CLI, colima, lima). Linux means apt-based (`dpkg` on PATH). On Linux, devenv installs no global tools, and `devenv bootstrap` exits if docker engine is missing.
 - direnv, the Sentry CLI, and mise install on both macOS and Linux. mise is not pinned: devenv installs the latest release into its global bin when none is found, and never updates a mise it finds. `min_version` in `devenv/lib/mise.py` is the oldest mise that `tests/test_sync.py` passes with. Those tests run the real mise, so `uv run pytest` needs mise on PATH. The Sentry CLI lives in its own install dir (`SENTRY_INSTALL_DIR`). Never link it into devenv's global bin: sentry's `.envrc` puts that dir ahead of `.venv/bin`, so the link would shadow the server `sentry`.
-- `devenv/sync_hook.py` runs `sync.py` under `mise exec` for repos that move to mise in steps. Keep mise's config and task rules in mise. Delete the hook when devenv drops `sync.py` support.
+- In a repo with `mise.toml`, `devenv sync` runs mise and skips `sync.py`. That `sync.py` is `examples/mise/devenv/sync.py`, which repos copy for devenv 1.40.0 and older. It must work with only the standard library, because those releases run it in-process. Keep mise's config and task rules in mise.
 
 ## Map
 

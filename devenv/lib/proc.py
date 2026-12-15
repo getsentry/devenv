@@ -18,12 +18,6 @@ base_path = f"{root}/bin:{homebrew_bin}:{user_environ['PATH']}"
 base_env = {"PATH": base_path, "HOME": home, "SHELL": shell_path}
 
 
-def use_base_path(path: str) -> None:
-    """Run later commands with path as is, without devenv's bins in front."""
-    global base_path
-    base_path = base_env["PATH"] = path
-
-
 def quote(cmd: tuple[str, ...]) -> str:
     """convert a command to bash-compatible form"""
     return " ".join(shlex.quote(arg) for arg in cmd)

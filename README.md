@@ -51,7 +51,7 @@ Clones any GitHub repository in the form `[org]/[reponame]` over SSH into your c
 
 `devenv sync`
 
-In repos with a `mise.toml` at the Git root, runs `mise install`, then runs the repo's `sync.py` in the mise environment if that script exists, or else the repo's `setup` mise task if the repo defines one. See [mise](#mise). Other repos run `sync.py` directly.
+In repos with a `mise.toml` at the Git root, runs `mise install`, then the repo's `setup` mise task if the repo defines one, and skips `sync.py`. See [mise](#mise). Other repos run `sync.py`.
 
 `sync.py` lives in the [repo config directory](#repository-configuration) and defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
 
@@ -160,11 +160,9 @@ run = ["pnpm install --frozen-lockfile"]
 
 devenv uses mise only in a repo with `mise.toml` at the Git root. Other mise config file names do not count.
 
-In such a repo, `devenv sync` first checks the repo's `minimum_version`, then runs `mise install`. Then it runs the repo's `sync.py` in the mise environment if that script exists, or else `mise run setup` if the setup task that mise would run comes from the repo. A `setup` task in your global mise config or in a parent directory never runs. A fresh `devenv fetch` runs sync for you.
+In such a repo, `devenv sync` installs mise if it is missing, runs `mise install`, and then runs `mise run setup` if the setup task that mise would run comes from the repo. A `setup` task in your global mise config or in a parent directory never runs. devenv skips the repo's `sync.py`. A fresh `devenv fetch` runs sync for you. Where mise is installed, `mise run setup` does the same without devenv.
 
-In a repo with a `setup` task and no `sync.py`, `mise run setup` installs the tools and runs the task without devenv. It skips devenv's `minimum_version` check.
-
-To migrate a repo in steps, move tools from `sync.py` to `mise.toml` one at a time. For each tool you move, remove its old installer from `sync.py`, retire its old shims in `.devenv/bin`, and call the tool by name in the remaining setup steps. When `sync.py` only installs dependencies, move those steps to the `setup` task and delete `sync.py`.
+Move a repo to mise in one change: port every `sync.py` step to the `setup` task. devenv 1.40.0 and older do not know `mise.toml` and run `sync.py`, so replace the repo config directory with [`examples/mise/devenv/`](examples/mise/devenv): an empty `config.ini` and a `sync.py` that installs mise if it is missing, then runs `mise install` and `mise run setup`. Copy it unchanged into `[reporoot]/devenv/`, and delete `.devenv/config.ini` and `.devenv/sync.py`. Do not set `minimum_version`: with these files, every devenv release can sync the repo.
 
 Run a pinned tool with `mise exec -- <command>`, or a task with `mise run <task>`. Neither needs shell activation or direnv. To move interactive shell setup to mise too, see the [mise guide to migrating from direnv](https://mise.jdx.dev/direnv.html).
 

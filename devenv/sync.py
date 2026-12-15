@@ -19,8 +19,7 @@ from devenv.lib.modules import require_repo
 from devenv.lib.repository import Repository
 
 
-def run_hook(repo: Repository, coderoot: str) -> int:
-    """Run the repo's sync.py in this process."""
+def _run_hook(repo: Repository, coderoot: str) -> int:
     spec = importlib.util.spec_from_file_location(
         "sync", f"{repo.config_path}/sync.py"
     )
@@ -41,10 +40,10 @@ def run_hook(repo: Repository, coderoot: str) -> int:
         return rc  # type: ignore
 
 
-def _sync_with_mise(repo: Repository, context: Context, has_hook: bool) -> int:
+def _sync_with_mise(repo: Repository) -> int:
     binary = mise.ensure()
     env = {**constants.user_environ, **proc.base_env}
-    # A hook or setup task that calls mise by name gets the mise devenv runs.
+    # A setup task that calls mise by name gets the mise devenv runs.
     bindir = os.path.dirname(binary)
     path_mise = shutil.which("mise", path=env["PATH"])
     if path_mise is None:
@@ -55,10 +54,6 @@ def _sync_with_mise(repo: Repository, context: Context, has_hook: bool) -> int:
     rc = _run(binary, "install", reporoot=repo.path, env=env)
     if rc:
         return rc
-    if has_hook:
-        hook = (sys.executable, "-P", "-m", "devenv.sync_hook")
-        hook += ("--coderoot", context["code_root"])
-        return _run(binary, "exec", "--", *hook, reporoot=repo.path, env=env)
     # mise install trusted the config, so mise can read its tasks now.
     if _repo_defines_setup(binary, repo.path, env):
         return _run(binary, "run", "setup", reporoot=repo.path, env=env)
@@ -104,16 +99,17 @@ def main(context: Context, argv: Sequence[str] | None = None) -> int:
     repo = context["repo"]
     assert repo is not None
 
-    use_mise = repo.has_mise_config()
-    has_hook = os.path.isfile(f"{repo.config_path}/sync.py")
-    if not (use_mise or has_hook):
+    # A repo with mise.toml keeps sync.py only for devenv releases that
+    # predate mise support, so this release skips it.
+    if repo.has_mise_config():
+        repo.check_minimum_version()
+        return _sync_with_mise(repo)
+    if not os.path.isfile(f"{repo.config_path}/sync.py"):
         print(f"{repo.config_path}/sync.py not found!")
         return 1
 
     repo.check_minimum_version()
-    if use_mise:
-        return _sync_with_mise(repo, context, has_hook)
-    return run_hook(repo, context["code_root"])
+    return _run_hook(repo, context["code_root"])
 
 
 module_info = DevModuleInfo(

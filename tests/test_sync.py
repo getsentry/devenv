@@ -193,61 +193,18 @@ def test_destination_repo_tools_win_over_active_checkout(
     assert (repo / "setup.log").read_text() == "repo\n"
 
 
-def test_sync_hook_replaces_setup_task(repo: Path) -> None:
+def test_mise_toml_wins_over_compat_sync_py(repo: Path) -> None:
     write(repo / "mise.toml", setup_task(repo / "setup.log", "repo"))
-    write(repo / ".devenv/sync.py", "def main(context): return 0\n")
+    write(repo / "devenv/config.ini", "")
+    write(repo / "devenv/sync.py", "raise AssertionError('sync.py ran')\n")
     assert run_sync(repo) == 0
-    assert not (repo / "setup.log").exists()
+    assert (repo / "setup.log").read_text() == "repo\n"
 
 
-@pytest.mark.parametrize("other_mise_on_path", (False, True))
-def test_sync_hook_uses_mise_environment(
-    repo: Path,
-    home: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    other_mise_on_path: bool,
-) -> None:
-    write(
-        repo / "mise.toml",
-        '[env]\n_.path = ["tools"]\nMISE_TEST_ENV = "active"\n',
-    )
-    write(
-        repo.parent / "config.ini",
-        f"[devenv]\ncoderoot = {repo.parent / 'coderoot'}\n",
-    )
-    write(repo / "tools/test-tool", '#!/bin/sh\necho "$MISE_TEST_ENV"\n', 0o755)
-    path = "/usr/bin:/bin"
-    if other_mise_on_path:
-        write(repo / "fake/mise", "#!/bin/sh\nexit 1\n", 0o755)
-        path = f"{repo / 'fake'}:{path}"
-    use_environ(monkeypatch, {"PATH": path, "HOME": str(home)})
-    write(
-        repo / ".devenv/sync.py",
-        """
-import os
-from pathlib import Path
-
-from devenv.lib import proc
-
-def main(context):
-    root = Path.cwd()
-    assert context == {
-        "reporoot": str(root), "repo": root.name, "coderoot": str(root.parent / "coderoot")
-    }
-    assert os.environ["MISE_TEST_ENV"] == "active"
-    assert proc.base_env["PATH"] == os.environ["PATH"]
-    assert proc.run(("mise", "--version"), stdout=True)
-    assert proc.run(("test-tool",), stdout=True) == "active"
-    return 42
-""",
-    )
-    assert run_sync(repo) == 42
-    assert Path.cwd() == repo / "subdir"
-
-
-def test_failed_install_stops_before_hook(repo: Path) -> None:
+def test_failed_install_skips_sync_py(repo: Path) -> None:
     write(repo / "mise.toml", "[tools\n")
-    write(repo / ".devenv/sync.py", "raise AssertionError('hook ran')\n")
+    write(repo / "devenv/config.ini", "")
+    write(repo / "devenv/sync.py", "raise AssertionError('sync.py ran')\n")
     assert run_sync(repo) == 1
 
 
