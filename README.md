@@ -51,7 +51,9 @@ Clones any GitHub repository in the form `[org]/[reponame]` over SSH into your c
 
 `devenv sync`
 
-Runs the repo's `sync.py` from the [repo config directory](#repository-configuration). `sync.py` defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
+In repos with a `mise.toml` at the Git root, runs `mise install`, then runs the repo's `sync.py` in the mise environment if that script exists, or else the repo's `setup` mise task if the repo defines one. See [mise](#mise). Other repos run `sync.py` directly.
+
+`sync.py` lives in the [repo config directory](#repository-configuration) and defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
 
 - install any tools the repo needs
 - create the dev environment, or bring it up to date
@@ -93,7 +95,8 @@ Everything devenv needs is in `~/.local/share/sentry-devenv`.
 `~/.local/share/sentry-devenv/bin` contains:
 
 - `devenv` itself
-- `direnv`, if direnv was not already on your PATH. devenv relies on direnv and a minimal [`[reporoot]/.envrc`](#direnv) to add `[reporoot]/.devenv/bin` to PATH.
+- `direnv`, if direnv was not already on your PATH. Repos that keep tools in `[reporoot]/.devenv/bin` use direnv and a minimal [`[reporoot]/.envrc`](#direnv) to put that dir on PATH. Repos that use [mise](#mise) need neither.
+- `mise`, if mise was not already on your PATH or at `~/.local/bin/mise`. devenv installs the latest release with the official installer, which verifies the download. devenv never updates mise: it uses the mise it finds, and exits with upgrade steps if that mise is older than the oldest version devenv supports (`min_version` in `devenv/lib/mise.py`). Update mise with `mise self-update`, or with the tool that installed it, such as `brew upgrade mise`.
 - on macOS only, the global tools: the `docker` CLI, `colima`, and `lima`. On Linux, install docker engine yourself. `devenv bootstrap` exits if it is missing.
 
 devenv also installs the [Sentry CLI](https://cli.sentry.dev) where its own installer would (`$SENTRY_INSTALL_DIR`, else usually `~/.local/bin`), unless it's already there, and adds that dir to PATH in your shell rc. It isn't linked into `~/.local/share/sentry-devenv/bin`: in a sentry checkout, the virtualenv's server `sentry` has to win, and it hands commands it doesn't have to the Sentry CLI. After that, the CLI updates itself (`sentry cli upgrade`).
@@ -133,6 +136,8 @@ The [examples](#examples) show the other sections.
 ## Examples
 
 Skip to:
+
+- [mise](#mise)
 - [direnv](#direnv)
 - [python](#python)
 - [node](#node)
@@ -141,9 +146,31 @@ Skip to:
 - [gcloud](#gcloud)
 - [terraform](#terraform)
 
+### mise
+
+devenv is moving to [mise](https://mise.jdx.dev/). A migrated repo has a `mise.toml` at the Git root that pins its tools, and a committed `mise.lock` generated with `mise lock`. A `setup` task runs the steps that `sync.py` used to run, such as installing dependencies.
+
+```toml
+[tools]
+node = "24.11.1"
+
+[tasks.setup]
+run = ["pnpm install --frozen-lockfile"]
+```
+
+devenv uses mise only in a repo with `mise.toml` at the Git root. Other mise config file names do not count.
+
+In such a repo, `devenv sync` first checks the repo's `minimum_version`, then runs `mise install`. Then it runs the repo's `sync.py` in the mise environment if that script exists, or else `mise run setup` if the setup task that mise would run comes from the repo. A `setup` task in your global mise config or in a parent directory never runs. A fresh `devenv fetch` runs sync for you.
+
+In a repo with a `setup` task and no `sync.py`, `mise run setup` installs the tools and runs the task without devenv. It skips devenv's `minimum_version` check.
+
+To migrate a repo in steps, move tools from `sync.py` to `mise.toml` one at a time. For each tool you move, remove its old installer from `sync.py`, retire its old shims in `.devenv/bin`, and call the tool by name in the remaining setup steps. When `sync.py` only installs dependencies, move those steps to the `setup` task and delete `sync.py`.
+
+Run a pinned tool with `mise exec -- <command>`, or a task with `mise run <task>`. Neither needs shell activation or direnv. To move interactive shell setup to mise too, see the [mise guide to migrating from direnv](https://mise.jdx.dev/direnv.html).
+
 ### direnv
 
-Every repo needs a minimal `[reporoot]/.envrc`:
+To put devenv and the repo's tools on your shell's `PATH` with direnv, add this to `[reporoot]/.envrc`.
 
 ```bash
 if [[ -f "${PWD}/.env" ]]; then

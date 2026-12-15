@@ -17,3 +17,5 @@ trash/
 .coverage
 
 .env
+mise.local.toml
+mise.local.lock

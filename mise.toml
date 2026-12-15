@@ -1,0 +1,14 @@
+min_version = "2026.12.5"
+
+[settings]
+minimum_release_age = "7d"
+
+[tools]
+uv = "0.13.7"
+
+[env]
+_.file = ".env"
+
+[tasks.setup]
+description = "Sync the virtualenv"
+run = ["uv sync --frozen"]
