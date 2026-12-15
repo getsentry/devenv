@@ -35,6 +35,9 @@ class Repository:
     def config(self) -> ConfigParser:
         return get_config(f"{self.config_path}/config.ini")
 
+    def has_mise_config(self) -> bool:
+        return os.path.isfile(f"{self.path}/mise.toml")
+
     def check_minimum_version(self) -> None:
         version = metadata.version("sentry-devenv")
 

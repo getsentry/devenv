@@ -14,6 +14,7 @@ from devenv.lib import colima
 from devenv.lib import direnv
 from devenv.lib import docker
 from devenv.lib import limactl
+from devenv.lib import mise
 from devenv.lib import proc
 from devenv.lib import reinstall
 from devenv.lib import sentry_cli
@@ -157,6 +158,7 @@ Updating global tools (at {constants.root}/bin).
 
         direnv.install()
         sentry_cli.install()
+        mise.ensure()
 
         return 0
 
