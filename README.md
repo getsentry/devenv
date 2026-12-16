@@ -277,17 +277,16 @@ def main(context: dict[str, str]) -> int:
     return 0
 ```
 
-If you want a different node version, first fill in the matching URLs from https://nodejs.org/dist/ in `config.ini`. Then ask dev-infra to mirror them to GCS.
+If you want a different node version, fill in the matching URLs and SHA-256s from https://nodejs.org/dist/ (each release's `SHASUMS256.txt`) in `config.ini`.
 
 `[reporoot]/devenv/config.ini`
 ```ini
 [node]
-# upstream (https://nodejs.org/dist/) is not reliable enough so we've mirrored it to GCS
-darwin_x86_64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v20.13.1-darwin-x64.tar.xz
+darwin_x86_64 = https://nodejs.org/dist/v20.13.1/node-v20.13.1-darwin-x64.tar.xz
 darwin_x86_64_sha256 = c83bffeb4eb793da6cb61a44c422b399048a73d7a9c5eb735d9c7f5b0e8659b6
-darwin_arm64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v20.13.1-darwin-arm64.tar.xz
+darwin_arm64 = https://nodejs.org/dist/v20.13.1/node-v20.13.1-darwin-arm64.tar.xz
 darwin_arm64_sha256 = e8a8e78b91485bc95d20f2aa86201485593685c828ee609245ce21c5680d07ce
-linux_x86_64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v20.13.1-linux-x64.tar.xz
+linux_x86_64 = https://nodejs.org/dist/v20.13.1/node-v20.13.1-linux-x64.tar.xz
 linux_x86_64_sha256 = efc0f295dd878e510ab12ea36bbadc3db03c687ab30c07e86c7cdba7eed879a9
 # used for autoupdate
 version = v20.13.1
