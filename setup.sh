@@ -74,6 +74,8 @@ ensure_mise() {
 
 # Install gh from a lockfile so mise verifies its checksum. The entry matches
 # getsentry/setup's global_tools/mise.lock, so setup reuses this install.
+# Naming the tool keeps mise from also installing tools from global or parent
+# configs, which this lockfile does not cover.
 ensure_gh() {
 	mise=$1
 	owned=$2
@@ -96,7 +98,7 @@ url = "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_macOS_ar
 url_api = "https://api.github.com/repos/cli/cli/releases/assets/829690947"
 provenance = "github-attestations"
 EOF
-	MISE_YES=1 "$mise" -C "$owned" install --locked --quiet
+	MISE_YES=1 "$mise" -C "$owned" install --locked --quiet aqua:cli/cli
 }
 
 # A piped run reads this script from stdin; give gh and setup the terminal.

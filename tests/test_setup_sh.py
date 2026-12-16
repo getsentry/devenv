@@ -101,7 +101,16 @@ dir=$2
 shift 2
 echo "$dir $*" >> {self.log}/mise
 case "$1" in
-install) [ "${{FAIL:-}}" = mise ] && exit 1; cp "$dir/mise.lock" {self.log}/mise.lock ;;
+install)
+	[ "${{FAIL:-}}" = mise ] && exit 1
+	shift
+	named=""
+	for arg; do case "$arg" in -*) ;; *) named=1 ;; esac; done
+	[ -n "$named" ] || [ ! -d "$HOME/.config/mise/conf.d" ] || {{
+		echo "mise ERROR uv@0.13.13 is not in the lockfile" >&2
+		exit 1
+	}}
+	cp "$dir/mise.lock" {self.log}/mise.lock ;;
 which) echo {self.stubs}/gh ;;
 esac"""
 
@@ -167,7 +176,7 @@ def test_fresh_install_logs_in_and_hands_off_to_setup(machine: Machine) -> None:
     assert machine.read("curl") == f"{MISE_URL}\n"
     owned = machine.home / ".local/share/sentry-setup/bootstrap"
     assert machine.read("mise").splitlines() == [
-        f"{owned} install --locked --quiet",
+        f"{owned} install --locked --quiet aqua:cli/cli",
         f"{owned} which gh",
     ]
     assert GH_CHECKSUM in machine.read("mise.lock")
@@ -197,6 +206,19 @@ def test_rerun_keeps_mise_and_login_and_replaces_setup(
     assert machine.read("gh").count("auth login") == 1
     assert not (src / "stale").exists()
     assert (src / "install.sh").exists()
+
+
+def test_global_mise_tools_outside_the_lockfile_do_not_fail(
+    machine: Machine,
+) -> None:
+    # Without a tool argument, `mise install --locked` installs every tool in
+    # the config hierarchy, such as the uv that getsentry/setup adds here.
+    conf_d = machine.home / ".config/mise/conf.d"
+    conf_d.mkdir(parents=True)
+    (conf_d / "sentry-setup.toml").write_text('[tools]\nuv = "0.13.13"\n')
+    result = machine.run(tty=True)
+    assert result.returncode == 0, result.stderr
+    assert machine.read("handoff")
 
 
 def test_ci_token_skips_login_without_a_terminal(machine: Machine) -> None:
