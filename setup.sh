@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/getsentry/devenv/main/setup.sh | sh
 #
 # Installs mise, then gh through mise, logs gh in to github.com, downloads
-# getsentry/setup at SENTRY_SETUP_REF (default: main), and runs its install.sh
+# getsentry/setup at SENTRY_SETUP_REF (default: SETUP_REF), and runs its install.sh
 # with this script's arguments. getsentry/setup is internal, so this needs a
 # GitHub account in the getsentry organization with SSO.
 set -eu
@@ -12,6 +12,8 @@ set -eu
 MISE_VERSION=2026.12.5
 # SHASUMS256.txt of the release; matches the GitHub release asset digest.
 MISE_SHA256=77e95271456565d59bd4139a1f8a685ff6edce658e65255c96c2c5d17db4ca03
+# getsentry/setup commit to run. A devenv PR bumps it; see AGENTS.md.
+SETUP_REF=3941c327dc8aea3b9e2c2a6505c586c76308f51e
 
 die() {
 	printf 'setup.sh: %s\n' "$*" >&2
@@ -118,14 +120,23 @@ ensure_gh_login() {
 	"$gh" auth login --hostname github.com --git-protocol ssh --web --skip-ssh-key --scopes write:public_key
 }
 
+is_commit_sha() {
+	case $1 in
+	*[!0-9a-f]*) return 1 ;;
+	esac
+	[ "${#1}" -eq 40 ]
+}
+
 # Download getsentry/setup at $SENTRY_SETUP_REF into $2, replacing an earlier copy.
 fetch_setup() {
 	gh=$1
 	dest=$2
-	ref=${SENTRY_SETUP_REF:-main}
+	ref=${SENTRY_SETUP_REF:-$SETUP_REF}
+	is_commit_sha "$ref" ||
+		printf 'setup.sh: warning: SENTRY_SETUP_REF=%s is not a commit SHA; running what it points to now\n' "$ref" >&2
 	mkdir -p "${dest%/*}"
 	tmp=$(mktemp -d "${dest%/*}/.src.XXXXXX")
-	"$gh" api "repos/getsentry/setup/tarball/$ref" >"$tmp/src.tar.gz" ||
+	"$gh" api --hostname github.com "repos/getsentry/setup/tarball/$ref" >"$tmp/src.tar.gz" ||
 		die "could not download getsentry/setup at $ref; your GitHub account needs getsentry membership, and gh's login needs SSO authorization for getsentry (https://github.com/settings/applications)"
 	mkdir "$tmp/src"
 	tar -xzf "$tmp/src.tar.gz" -C "$tmp/src" --strip-components 1
@@ -140,7 +151,7 @@ main() {
 	trap cleanup EXIT
 	trap 'cleanup; trap - INT; kill -s INT $$' INT
 	trap 'cleanup; trap - TERM; kill -s TERM $$' TERM
-	PATH=${PATH:+$PATH:}/usr/bin:/bin:/usr/sbin:/sbin
+	PATH=/usr/bin:/bin:/usr/sbin:/sbin
 	export PATH
 	check_platform
 	printf 'Setting up a Sentry engineering laptop. You need a GitHub account in the getsentry organization with SSO.\n' >&2

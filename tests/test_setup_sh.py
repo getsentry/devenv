@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -12,11 +13,18 @@ import pytest
 
 SETUP_SH = Path(__file__).resolve().parents[1] / "setup.sh"
 SCRIPT = SETUP_SH.read_text()
+SYSTEM_PATH = "\tPATH=/usr/bin:/bin:/usr/sbin:/sbin\n"
 SHELL = shutil.which("dash") or "/bin/sh"
 TAR = shutil.which("tar") or "/usr/bin/tar"
 
 
-MISE_SHA256 = SCRIPT.split("\nMISE_SHA256=", 1)[1].split("\n", 1)[0]
+def script_constant(name: str) -> str:
+    return SCRIPT.split(f"\n{name}=", 1)[1].split("\n", 1)[0]
+
+
+MISE_SHA256 = script_constant("MISE_SHA256")
+SETUP_REF = script_constant("SETUP_REF")
+NOT_A_SHA = "is not a commit SHA"
 MISE_URL = "https://github.com/jdx/mise/releases/download/v2026.12.5/mise-v2026.12.5-macos-arm64"
 GH_CHECKSUM = (
     "sha256:629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1"
@@ -30,9 +38,11 @@ def write_executable(path: Path, body: str) -> None:
 
 
 class Machine:
-    """A HOME and PATH stubs standing in for a fresh macOS laptop.
+    """A HOME and stub commands standing in for a fresh macOS laptop.
 
-    Each stub exits non-zero when FAIL names it.
+    setup.sh uses only the system PATH, so the machine runs a copy of it
+    that puts the stubs ahead of the system directories. Each stub exits
+    non-zero when FAIL names it.
     """
 
     def __init__(self, tmp: Path) -> None:
@@ -41,6 +51,12 @@ class Machine:
         self.log = tmp / "log"
         for d in (self.home, self.stubs, self.log):
             d.mkdir()
+        assert SCRIPT.count(SYSTEM_PATH) == 1
+        self.script = SCRIPT.replace(
+            SYSTEM_PATH, SYSTEM_PATH.replace("PATH=", f"PATH={self.stubs}:")
+        )
+        self.setup_sh = tmp / "setup.sh"
+        self.setup_sh.write_text(self.script)
         self.platform("Darwin", "arm64", "26.2")
         self.release = tmp / "release"
         self.mise_release("2026.12.5")
@@ -71,7 +87,13 @@ echo "$*" >> {self.log}/gh
 case "$1 $2" in
 "auth status") [ -n "${{GH_TOKEN:-}}" ] || [ -f {self.log}/authed ]; exit ;;
 "auth login") [ "${{FAIL:-}}" = gh-login ] && exit 1; touch {self.log}/authed ;;
-"api "*) [ "${{FAIL:-}}" = gh-api ] && exit 1; cat {self.setup_tarball} ;;
+"api "*)
+	[ "${{FAIL:-}}" = gh-api ] && exit 1
+	case " $* " in
+	*" --hostname github.com "*) ;;
+	*) [ -z "${{GH_HOST:-}}" ] || {{ echo "error connecting to $GH_HOST" >&2; exit 1; }} ;;
+	esac
+	cat {self.setup_tarball} ;;
 esac""",
         )
         write_executable(
@@ -139,15 +161,11 @@ esac"""
         primary, secondary = os.openpty() if tty else (None, None)
         try:
             return subprocess.run(
-                (SHELL, str(SETUP_SH), *args),
+                (SHELL, str(self.setup_sh), *args),
                 stdin=secondary if tty else subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                env={
-                    "PATH": f"{self.stubs}:/usr/bin:/bin",
-                    "HOME": str(self.home),
-                    **env,
-                },
+                env={"PATH": "/usr/bin:/bin", "HOME": str(self.home), **env},
                 start_new_session=True,
                 check=False,
             )
@@ -183,7 +201,7 @@ def test_fresh_install_logs_in_and_hands_off_to_setup(machine: Machine) -> None:
     assert machine.read("gh").splitlines() == [
         "auth status --hostname github.com",
         LOGIN,
-        "api repos/getsentry/setup/tarball/main",
+        f"api --hostname github.com repos/getsentry/setup/tarball/{SETUP_REF}",
     ]
     src = machine.home / ".local/share/sentry-setup/src"
     assert machine.read("handoff").splitlines() == [
@@ -192,6 +210,29 @@ def test_fresh_install_logs_in_and_hands_off_to_setup(machine: Machine) -> None:
         "github",
     ]
     assert machine.leftovers() == []
+    assert NOT_A_SHA not in result.stderr
+
+
+def test_default_setup_ref_is_a_full_commit_sha() -> None:
+    assert re.fullmatch(r"[0-9a-f]{40}", SETUP_REF), SETUP_REF
+
+
+def test_setup_ref_override_with_a_commit_sha(machine: Machine) -> None:
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    result = machine.run(GH_TOKEN="t", SENTRY_SETUP_REF=sha)
+    assert result.returncode == 0, result.stderr
+    assert f"tarball/{sha}" in machine.read("gh")
+    assert NOT_A_SHA not in result.stderr
+
+
+@pytest.mark.parametrize("ref", ["main", SETUP_REF[:7], SETUP_REF.upper()])
+def test_setup_ref_override_that_is_not_a_full_sha_warns(
+    machine: Machine, ref: str
+) -> None:
+    result = machine.run(GH_TOKEN="t", SENTRY_SETUP_REF=ref)
+    assert result.returncode == 0, result.stderr
+    assert f"tarball/{ref}" in machine.read("gh")
+    assert f"SENTRY_SETUP_REF={ref} {NOT_A_SHA}" in result.stderr
 
 
 def test_rerun_keeps_mise_and_login_and_replaces_setup(
@@ -221,12 +262,41 @@ def test_global_mise_tools_outside_the_lockfile_do_not_fail(
     assert machine.read("handoff")
 
 
+def test_gh_host_does_not_redirect_the_download(machine: Machine) -> None:
+    result = machine.run(tty=True, GH_HOST="ghe.example.test")
+    assert result.returncode == 0, result.stderr
+    assert machine.read("handoff")
+
+
+def test_ignores_tools_on_the_callers_path(tmp_path: Path) -> None:
+    user_bin = tmp_path / "bin"
+    user_bin.mkdir()
+    called = tmp_path / "called"
+    for name in ("uname", "sw_vers", "awk", "mkdir", "curl", "sha256sum"):
+        write_executable(user_bin / name, f"echo {name} >> {called}\nexit 97")
+    # HOME is a file, so on a real Mac the run stops at mkdir before any
+    # download; elsewhere it stops at the platform check.
+    home = tmp_path / "home"
+    home.write_text("")
+    result = subprocess.run(
+        (SHELL, str(SETUP_SH)),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        env={"PATH": f"{user_bin}:/usr/bin:/bin", "HOME": str(home)},
+        start_new_session=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not called.exists(), called.read_text()
+
+
 def test_ci_token_skips_login_without_a_terminal(machine: Machine) -> None:
     result = machine.run(GH_TOKEN="t", SENTRY_SETUP_REF="jstack/uv-python")
     assert result.returncode == 0, result.stderr
     assert machine.read("gh").splitlines() == [
         "auth status --hostname github.com",
-        "api repos/getsentry/setup/tarball/jstack/uv-python",
+        "api --hostname github.com repos/getsentry/setup/tarball/jstack/uv-python",
     ]
     assert machine.read("handoff")
 
@@ -234,11 +304,11 @@ def test_ci_token_skips_login_without_a_terminal(machine: Machine) -> None:
 def test_piped_run_reads_the_script_from_stdin(machine: Machine) -> None:
     result = subprocess.run(
         (SHELL, "-s", "--", "--only", "github"),
-        input=SCRIPT,
+        input=machine.script,
         capture_output=True,
         text=True,
         env={
-            "PATH": f"{machine.stubs}:/usr/bin:/bin",
+            "PATH": "/usr/bin:/bin",
             "HOME": str(machine.home),
             "GH_TOKEN": "t",
         },
