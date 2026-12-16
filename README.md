@@ -45,7 +45,7 @@ It needs macOS 26 or newer on Apple silicon, and a GitHub account in the `getsen
 1. installs mise to `~/.local/bin/mise`, unless a mise of the pinned version or newer is there
 2. installs gh through mise from a checksum-pinned lockfile
 3. logs gh in to github.com in the browser, unless gh is logged in or `GH_TOKEN` is set
-4. downloads the internal getsentry/setup repository to `~/.local/share/sentry-setup/src`, at `SENTRY_SETUP_REF` (default `main`)
+4. downloads the internal getsentry/setup repository to `~/.local/share/sentry-setup/src`, at `SENTRY_SETUP_REF` (default: the commit `SETUP_REF` in `setup.sh`)
 5. runs setup's `install.sh` with the script's arguments
 
 It does not install devenv.

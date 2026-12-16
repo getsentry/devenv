@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -17,7 +18,13 @@ SHELL = shutil.which("dash") or "/bin/sh"
 TAR = shutil.which("tar") or "/usr/bin/tar"
 
 
-MISE_SHA256 = SCRIPT.split("\nMISE_SHA256=", 1)[1].split("\n", 1)[0]
+def script_constant(name: str) -> str:
+    return SCRIPT.split(f"\n{name}=", 1)[1].split("\n", 1)[0]
+
+
+MISE_SHA256 = script_constant("MISE_SHA256")
+SETUP_REF = script_constant("SETUP_REF")
+NOT_A_SHA = "is not a commit SHA"
 MISE_URL = "https://github.com/jdx/mise/releases/download/v2026.12.5/mise-v2026.12.5-macos-arm64"
 GH_CHECKSUM = (
     "sha256:629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1"
@@ -194,7 +201,7 @@ def test_fresh_install_logs_in_and_hands_off_to_setup(machine: Machine) -> None:
     assert machine.read("gh").splitlines() == [
         "auth status --hostname github.com",
         LOGIN,
-        "api --hostname github.com repos/getsentry/setup/tarball/main",
+        f"api --hostname github.com repos/getsentry/setup/tarball/{SETUP_REF}",
     ]
     src = machine.home / ".local/share/sentry-setup/src"
     assert machine.read("handoff").splitlines() == [
@@ -203,6 +210,29 @@ def test_fresh_install_logs_in_and_hands_off_to_setup(machine: Machine) -> None:
         "github",
     ]
     assert machine.leftovers() == []
+    assert NOT_A_SHA not in result.stderr
+
+
+def test_default_setup_ref_is_a_full_commit_sha() -> None:
+    assert re.fullmatch(r"[0-9a-f]{40}", SETUP_REF), SETUP_REF
+
+
+def test_setup_ref_override_with_a_commit_sha(machine: Machine) -> None:
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    result = machine.run(GH_TOKEN="t", SENTRY_SETUP_REF=sha)
+    assert result.returncode == 0, result.stderr
+    assert f"tarball/{sha}" in machine.read("gh")
+    assert NOT_A_SHA not in result.stderr
+
+
+@pytest.mark.parametrize("ref", ["main", SETUP_REF[:7], SETUP_REF.upper()])
+def test_setup_ref_override_that_is_not_a_full_sha_warns(
+    machine: Machine, ref: str
+) -> None:
+    result = machine.run(GH_TOKEN="t", SENTRY_SETUP_REF=ref)
+    assert result.returncode == 0, result.stderr
+    assert f"tarball/{ref}" in machine.read("gh")
+    assert f"SENTRY_SETUP_REF={ref} {NOT_A_SHA}" in result.stderr
 
 
 def test_rerun_keeps_mise_and_login_and_replaces_setup(
