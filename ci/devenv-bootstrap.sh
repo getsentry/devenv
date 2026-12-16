@@ -68,13 +68,11 @@ linux_x86_64_sha256 = c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359
 version = 0.13.7
 
 [node]
-# upstream (https://nodejs.org/dist/) is not reliable enough
-# ask someone in team-devinfra to upload for you
-darwin_x86_64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v22.16.0-darwin-x64.tar.xz
+darwin_x86_64 = https://nodejs.org/dist/v22.16.0/node-v22.16.0-darwin-x64.tar.xz
 darwin_x86_64_sha256 = 5c34638f2c0e3f3aaa7b3a94b58304765a169730da1896ebba8515ea4d987a9c
-darwin_arm64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v22.16.0-darwin-arm64.tar.xz
+darwin_arm64 = https://nodejs.org/dist/v22.16.0/node-v22.16.0-darwin-arm64.tar.xz
 darwin_arm64_sha256 = aaf7fc3c936f1b359bc312b63638e41f258689ac2303966ad932cda18c54ea00
-linux_x86_64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v22.16.0-linux-x64.tar.xz
+linux_x86_64 = https://nodejs.org/dist/v22.16.0/node-v22.16.0-linux-x64.tar.xz
 linux_x86_64_sha256 = f4cb75bb036f0d0eddf6b79d9596df1aaab9ddccd6a20bf489be5abe9467e84e
 # used for autoupdate
 version = v22.16.0
