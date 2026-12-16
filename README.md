@@ -32,6 +32,24 @@ To update the global devenv, run `devenv update`.
 
 That upgrades `sentry-devenv` inside the existing virtualenv at `~/.local/share/sentry-devenv/venv`. It cannot replace that virtualenv's Python. When the Python pin in `install-devenv.sh` has changed, `devenv update` reruns the installer, including `devenv update <version>`. If the installed devenv is older than that check, or the update still says the release requires a different Python, rerun the installer above.
 
+## New laptop setup (work in progress)
+
+`setup.sh` is a pilot for setting up a new Sentry engineering laptop with [getsentry/setup](https://github.com/getsentry/setup). It is not the official setup yet. Use [Install](#install) for devenv.
+
+```
+curl -fsSL https://raw.githubusercontent.com/getsentry/devenv/main/setup.sh | sh
+```
+
+It needs macOS 26 or newer on Apple silicon, and a GitHub account in the `getsentry` organization with SSO. The script:
+
+1. installs mise to `~/.local/bin/mise`, unless a mise of the pinned version or newer is there
+2. installs gh through mise from a checksum-pinned lockfile
+3. logs gh in to github.com in the browser, unless gh is logged in or `GH_TOKEN` is set
+4. downloads the internal getsentry/setup repository to `~/.local/share/sentry-setup/src`, at `SENTRY_SETUP_REF` (default `main`)
+5. runs setup's `install.sh` with the script's arguments
+
+It does not install devenv.
+
 ## Commands
 
 Run `devenv --help` for the full list.

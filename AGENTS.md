@@ -45,5 +45,6 @@ When you change devenv's internal Python pin or its Colima or Lima versions, smo
 - `devenv/checks/`: builtin `devenv doctor` checks
 - `tests/`: mirrors the `devenv/` layout
 - `install-devenv.sh`: installer for the global devenv
+- `setup.sh`: public bootstrap for new laptops that hands off to the internal getsentry/setup (work in progress)
 - `ci/`: scripts for the `bootstrap` and `integration` workflows
 - Releases: the `Release` workflow (`.github/workflows/release.yml`) runs craft, which calls `scripts/bump-version.sh`
