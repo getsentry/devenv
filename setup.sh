@@ -125,7 +125,7 @@ fetch_setup() {
 	ref=${SENTRY_SETUP_REF:-main}
 	mkdir -p "${dest%/*}"
 	tmp=$(mktemp -d "${dest%/*}/.src.XXXXXX")
-	"$gh" api "repos/getsentry/setup/tarball/$ref" >"$tmp/src.tar.gz" ||
+	"$gh" api --hostname github.com "repos/getsentry/setup/tarball/$ref" >"$tmp/src.tar.gz" ||
 		die "could not download getsentry/setup at $ref; your GitHub account needs getsentry membership, and gh's login needs SSO authorization for getsentry (https://github.com/settings/applications)"
 	mkdir "$tmp/src"
 	tar -xzf "$tmp/src.tar.gz" -C "$tmp/src" --strip-components 1
@@ -140,7 +140,7 @@ main() {
 	trap cleanup EXIT
 	trap 'cleanup; trap - INT; kill -s INT $$' INT
 	trap 'cleanup; trap - TERM; kill -s TERM $$' TERM
-	PATH=${PATH:+$PATH:}/usr/bin:/bin:/usr/sbin:/sbin
+	PATH=/usr/bin:/bin:/usr/sbin:/sbin
 	export PATH
 	check_platform
 	printf 'Setting up a Sentry engineering laptop. You need a GitHub account in the getsentry organization with SSO.\n' >&2
