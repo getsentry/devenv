@@ -48,8 +48,8 @@ force-single-line = true
 required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.format]
-# Kept byte-identical with the devenv/sync.py copies in other repos, which
-# getsentry/getsentry formats at its own line length.
+# Kept byte-identical with the devenv/sync.py copies in other repos. Its
+# trailing comma in raise SystemExit(...) would go with skip-magic-trailing-comma.
 exclude = ["examples/mise/devenv/sync.py"]
 skip-magic-trailing-comma = true
 
