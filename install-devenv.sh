@@ -231,7 +231,7 @@ main() {
       "git+$SNTY_DEVENV_REPO@$SNTY_DEVENV_BRANCH"
   else
     show "$uv" pip install --python "$devenv_venv/bin/python" \
-      --index-url https://pypi.devinfra.sentry.io/simple \
+      --index-url https://sfw.security.sentry.io/pypi/simple \
       sentry-devenv
   fi
 
