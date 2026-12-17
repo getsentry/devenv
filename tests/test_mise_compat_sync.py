@@ -69,31 +69,42 @@ def test_installs_mise_into_devenv_bin(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     mise = real_mise()
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    # A mise of another version on PATH is skipped.
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "mise").write_text("#!/bin/sh\nexit 99\n")
+    (other / "mise").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{other}:/usr/bin:/bin")
 
     def download(url: str, dest: str) -> None:
-        assert url.endswith("/releases/latest/download/install.sh")
-        Path(dest).write_text(f'cp {mise} "$MISE_INSTALL_PATH"\n')
+        assert url.startswith(
+            "https://github.com/jdx/mise/releases/download/v2026.12.8/mise-v2026.12.8-"
+        )
+        shutil.copy(mise, dest)
 
     write_setup(repo, f"echo ran >> {repo / 'setup.log'}")
     with patch("urllib.request.urlretrieve", side_effect=download):
         assert sync(repo) == 0
-    installed = tmp_path / "home/.local/share/sentry-devenv/bin"
-    assert sorted(os.listdir(installed)) == ["mise"]
+    root = tmp_path / "home/.local/share/sentry-devenv"
+    assert sorted(os.listdir(root / "bin")) == ["mise"]
+    instructions = root / "lib/mise/mise-self-update-instructions.toml"
+    assert "pins mise 2026.12.8" in instructions.read_text()
     assert (repo / "setup.log").read_text() == "ran\n"
 
 
-def test_failed_mise_install_exits(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+def test_checksum_mismatch_exits(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
 
     def download(url: str, dest: str) -> None:
-        Path(dest).write_text("exit 3\n")
+        Path(dest).write_text("tampered\n")
 
     write_setup(repo, "true")
     with (
         patch("urllib.request.urlretrieve", side_effect=download),
-        pytest.raises(SystemExit, match="Installing mise failed"),
+        pytest.raises(SystemExit, match="mise checksum mismatch"),
     ):
         sync(repo)
+    bindir = tmp_path / "home/.local/share/sentry-devenv/bin"
+    assert os.listdir(bindir) == []

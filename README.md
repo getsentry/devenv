@@ -42,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/getsentry/devenv/main/setup.sh | sh
 
 It needs macOS 26 or newer on Apple silicon, and a GitHub account in the `getsentry` organization with SSO. The script:
 
-1. installs mise to `~/.local/bin/mise`, unless a mise of the pinned version or newer is there
+1. installs the pinned mise to `~/.local/bin/mise`, unless the mise there has the pinned sha256, and turns off `mise self-update` for it
 2. installs gh through mise from a checksum-pinned lockfile
 3. logs gh in to github.com in the browser, unless gh is logged in or `GH_TOKEN` is set
 4. downloads the internal getsentry/setup repository to `~/.local/share/sentry-setup/src`, at `SENTRY_SETUP_REF` (default: the commit `SETUP_REF` in `setup.sh`)
@@ -114,7 +114,7 @@ Everything devenv needs is in `~/.local/share/sentry-devenv`.
 
 - `devenv` itself
 - `direnv`, if direnv was not already on your PATH. Repos that keep tools in `[reporoot]/.devenv/bin` use direnv and a minimal [`[reporoot]/.envrc`](#direnv) to put that dir on PATH. Repos that use [mise](#mise) need neither.
-- `mise`, if mise was not already on your PATH or at `~/.local/bin/mise`. devenv installs the latest release with the official installer, which verifies the download. devenv never updates mise: it uses the mise it finds, and exits with upgrade steps if that mise is older than the oldest version devenv supports (`min_version` in `devenv/lib/mise.py`). Update mise with `mise self-update`, or with the tool that installed it, such as `brew upgrade mise`.
+- `mise` 2026.12.8, the one version devenv runs (`version` in `devenv/lib/mise.py`). devenv uses a mise on your PATH or at `~/.local/bin/mise` only when its sha256 matches that release. Otherwise it downloads the release into its global bin, checks the sha256, and turns off `mise self-update` for that copy. A newer devenv release moves the pin.
 - on macOS only, the global tools: the `docker` CLI, `colima`, and `lima`. On Linux, install docker engine yourself. `devenv bootstrap` exits if it is missing.
 
 devenv also installs the [Sentry CLI](https://cli.sentry.dev) where its own installer would (`$SENTRY_INSTALL_DIR`, else usually `~/.local/bin`), unless it's already there, and adds that dir to PATH in your shell rc. It isn't linked into `~/.local/share/sentry-devenv/bin`: in a sentry checkout, the virtualenv's server `sentry` has to win, and it hands commands it doesn't have to the Sentry CLI. After that, the CLI updates itself (`sentry cli upgrade`).

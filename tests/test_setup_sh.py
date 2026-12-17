@@ -25,7 +25,7 @@ def script_constant(name: str) -> str:
 MISE_SHA256 = script_constant("MISE_SHA256")
 SETUP_REF = script_constant("SETUP_REF")
 NOT_A_SHA = "is not a commit SHA"
-MISE_URL = "https://github.com/jdx/mise/releases/download/v2026.12.5/mise-v2026.12.5-macos-arm64"
+MISE_URL = "https://github.com/jdx/mise/releases/download/v2026.12.8/mise-v2026.12.8-macos-arm64"
 GH_CHECKSUM = (
     "sha256:629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1"
 )
@@ -59,7 +59,7 @@ class Machine:
         self.setup_sh.write_text(self.script)
         self.platform("Darwin", "arm64", "26.2")
         self.release = tmp / "release"
-        self.mise_release("2026.12.5")
+        self.mise_release("2026.12.8")
         self.setup_tarball = tmp / "setup.tar.gz"
         self.write_setup_tarball()
         write_executable(
@@ -77,7 +77,7 @@ case "${{FAIL:-}}" in curl-INT | curl-TERM) kill -s "${{FAIL#curl-}}" "$PPID" ;;
 case "${{FAIL:-}}" in
 sha256sum) exit 1 ;;
 sha256sum-mismatch) echo "{"0" * 64}  $1" ;;
-*) echo "{MISE_SHA256}  $1" ;;
+*) if cmp -s "$1" {self.release}; then echo "{MISE_SHA256}  $1"; else echo "{"1" * 64}  $1"; fi ;;
 esac""",
         )
         write_executable(
@@ -211,6 +211,10 @@ def test_fresh_install_logs_in_and_hands_off_to_setup(machine: Machine) -> None:
     ]
     assert machine.leftovers() == []
     assert NOT_A_SHA not in result.stderr
+    instructions = (
+        machine.home / ".local/lib/mise/mise-self-update-instructions.toml"
+    )
+    assert "pins mise 2026.12.8 by sha256" in instructions.read_text()
 
 
 def test_default_setup_ref_is_a_full_commit_sha() -> None:
@@ -345,15 +349,16 @@ def test_rejects_unsupported_platforms(
     assert list(machine.home.iterdir()) == []
 
 
-def test_keeps_an_equal_or_newer_mise(machine: Machine) -> None:
-    machine.installed_mise("2027.1.0")
+def test_keeps_the_pinned_mise(machine: Machine) -> None:
+    machine.installed_mise("2026.12.8")
     result = machine.run(tty=True, FAIL="curl")
     assert result.returncode == 0, result.stderr
     assert machine.read("curl") == ""
 
 
-def test_replaces_an_older_mise(machine: Machine) -> None:
-    mise = machine.installed_mise("2025.1.0")
+@pytest.mark.parametrize("version", ["2025.1.0", "2027.1.0"])
+def test_replaces_any_other_mise(machine: Machine, version: str) -> None:
+    mise = machine.installed_mise(version)
     result = machine.run(tty=True)
     assert result.returncode == 0, result.stderr
     assert machine.read("curl") == f"{MISE_URL}\n"

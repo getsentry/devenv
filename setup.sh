@@ -9,9 +9,9 @@
 # GitHub account in the getsentry organization with SSO.
 set -eu
 
-MISE_VERSION=2026.12.5
+MISE_VERSION=2026.12.8
 # SHASUMS256.txt of the release; matches the GitHub release asset digest.
-MISE_SHA256=77e95271456565d59bd4139a1f8a685ff6edce658e65255c96c2c5d17db4ca03
+MISE_SHA256=1941b8ff0f17bbe138f724200fedfa9e58e4d91557f168c8e2f32060ff2fc66d
 # getsentry/setup commit to run. A devenv PR bumps it; see AGENTS.md.
 SETUP_REF=3941c327dc8aea3b9e2c2a6505c586c76308f51e
 
@@ -37,41 +37,35 @@ check_platform() {
 	[ "$major" -ge 26 ] || die "macOS 26 or newer is required, not $version"
 }
 
-# Succeed when dotted version $1 is at least $2, comparing numerically per part.
-version_at_least() {
-	awk -v a="$1" -v b="$2" 'BEGIN {
-		n = split(a, x, ".")
-		m = split(b, y, ".")
-		for (i = 1; i <= (n > m ? n : m); i++) {
-			if (x[i] + 0 > y[i] + 0) exit 0
-			if (x[i] + 0 < y[i] + 0) exit 1
-		}
-		exit 0
-	}'
-}
-
-# Same rule as ensure_mise in getsentry/setup's install.sh: keep an equal or
-# newer mise, otherwise replace $1 with the pinned release once its sha256 matches.
+# Same rule as ensure_mise in getsentry/setup's install.sh: keep $1 only when
+# its sha256 is MISE_SHA256. Otherwise, such as after `mise self-update`,
+# replace it with the pinned release once the download's sha256 matches.
 ensure_mise() {
 	mise=$1
-	if [ -x "$mise" ]; then
-		found=$("$mise" --version) || found=""
-		found=${found%% *}
-		if [ -n "$found" ] && version_at_least "$found" "$MISE_VERSION"; then
-			return 0
-		fi
+	sum=""
+	if [ -f "$mise" ]; then
+		sum=$(sha256sum "$mise")
+		sum=${sum%% *}
 	fi
-	printf 'Installing mise %s...\n' "$MISE_VERSION" >&2
-	mkdir -p "${mise%/*}"
-	tmp="${mise%/*}/.mise-download.$$"
-	curl -fsSL --proto '=https' --retry 3 --connect-timeout 20 --max-time 600 -o "$tmp" \
-		"https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-macos-arm64"
-	sum=$(sha256sum "$tmp")
-	sum=${sum%% *}
-	[ "$sum" = "$MISE_SHA256" ] || die "mise checksum mismatch: got $sum, want $MISE_SHA256"
-	chmod 755 "$tmp"
-	mv -f "$tmp" "$mise"
-	tmp=""
+	if [ "$sum" != "$MISE_SHA256" ]; then
+		printf 'Installing mise %s...\n' "$MISE_VERSION" >&2
+		mkdir -p "${mise%/*}"
+		tmp="${mise%/*}/.mise-download.$$"
+		curl -fsSL --proto '=https' --retry 3 --connect-timeout 20 --max-time 600 -o "$tmp" \
+			"https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-macos-arm64"
+		sum=$(sha256sum "$tmp")
+		sum=${sum%% *}
+		[ "$sum" = "$MISE_SHA256" ] || die "mise checksum mismatch: got $sum, want $MISE_SHA256"
+		chmod 755 "$tmp"
+		mv -f "$tmp" "$mise"
+		tmp=""
+	fi
+	# With this file under its install prefix, two levels above the binary, mise
+	# refuses `mise self-update` and self_update.auto (https://mise.jdx.dev/packaging.html).
+	lib="${mise%/*/*}/lib/mise"
+	mkdir -p "$lib"
+	printf 'message = "setup pins mise %s by sha256. To change it, update MISE_VERSION and MISE_SHA256 in getsentry/setup and rerun setup."\n' \
+		"$MISE_VERSION" >"$lib/mise-self-update-instructions.toml"
 }
 
 # Install gh from a lockfile so mise verifies its checksum. The entry matches

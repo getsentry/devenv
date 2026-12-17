@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-import subprocess
+import contextlib
+import hashlib
+import io
+import os
+import urllib.request
+from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,10 +14,16 @@ import pytest
 from devenv import constants
 from devenv.lib import mise
 
+PINNED = b"#!/bin/sh\necho pinned\n"
+URL = (
+    "https://github.com/jdx/mise/releases/download/"
+    f"v{mise.version}/mise-v{mise.version}-linux-x64"
+)
 
-def write_mise(binary: Path, version: str) -> None:
+
+def write_mise(binary: Path, content: bytes) -> None:
     binary.parent.mkdir(parents=True, exist_ok=True)
-    binary.write_text(f'#!/bin/sh\necho "{version} linux-x64 (2026-12-07)"\n')
+    binary.write_bytes(content)
     binary.chmod(0o755)
 
 
@@ -22,99 +33,88 @@ def global_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(constants, "home", str(tmp_path / "home"))
     root = tmp_path / "home" / ".local" / "share" / "sentry-devenv"
     monkeypatch.setattr(constants, "root", str(root))
+    monkeypatch.setattr(constants, "LINUX", True)
+    monkeypatch.setattr(constants, "SYSTEM_MACHINE", "linux_x86_64")
+    monkeypatch.setattr(
+        mise,
+        "_assets",
+        {"linux_x86_64": ("linux-x64", hashlib.sha256(PINNED).hexdigest())},
+    )
     return root / "bin"
 
 
-def test_existing_installations(global_bin: Path, tmp_path: Path) -> None:
+def instructions(global_bin: Path) -> Path:
+    return global_bin.parent / "lib/mise/mise-self-update-instructions.toml"
+
+
+@contextlib.contextmanager
+def serve(content: bytes) -> Generator[None]:
+    def urlopen(req: urllib.request.Request) -> io.BytesIO:
+        assert req.full_url == URL
+        return io.BytesIO(content)
+
+    with patch("urllib.request.urlopen", side_effect=urlopen):
+        yield
+
+
+def test_existing_pinned_installations(
+    global_bin: Path, tmp_path: Path
+) -> None:
     on_path = tmp_path / "path" / "mise"
     user_install = tmp_path / "home" / ".local" / "bin" / "mise"
     devenv_install = global_bin / "mise"
     for binary in (on_path, user_install, devenv_install):
-        write_mise(binary, "2026.12.5")
+        write_mise(binary, PINNED)
 
     assert mise.ensure() == str(on_path)
     on_path.unlink()
     assert mise.ensure() == str(user_install)
+    assert not instructions(global_bin).exists()
     user_install.unlink()
     assert mise.ensure() == str(devenv_install)
+    assert "pins mise" in instructions(global_bin).read_text()
 
 
-def test_install_retries_and_reuses_binary(
-    global_bin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(constants, "LINUX", True)
-    fail_install = True
+def test_installs_over_any_other_mise(global_bin: Path, tmp_path: Path) -> None:
+    # Another version on PATH, and a devenv mise that `mise self-update` replaced.
+    write_mise(tmp_path / "path" / "mise", b"other")
+    write_mise(global_bin / "mise", b"self-updated")
 
-    def download(url: str, dest: str) -> None:
-        assert (
-            url
-            == "https://github.com/jdx/mise/releases/latest/download/install.sh"
-        )
-        Path(dest).write_text(f"""set -eu
-cat > "$MISE_INSTALL_PATH" <<EOF
-#!/bin/sh
-echo "2026.12.8 linux-x64 $MISE_INSTALL_PATH"
-EOF
-chmod +x "$MISE_INSTALL_PATH"
-exit {23 if fail_install else 0}
-""")
-
-    installed = global_bin / "mise"
-    with patch("urllib.request.urlretrieve", side_effect=download) as fetch:
-        with pytest.raises(RuntimeError, match="code 23"):
-            mise.ensure()
-        assert not installed.exists()
-
-        fail_install = False
-        assert mise.ensure() == str(installed)
-        assert mise.ensure() == str(installed)
-        assert fetch.call_count == 2
-
-    output = subprocess.check_output((installed,), text=True)
-    staged = Path(output.split()[-1])
-    assert staged.is_relative_to(installed.parent)
-    assert not staged.exists()
+    with serve(PINNED):
+        assert mise.ensure() == str(global_bin / "mise")
+    assert (global_bin / "mise").read_bytes() == PINNED
+    assert os.access(global_bin / "mise", os.X_OK)
+    assert os.listdir(global_bin) == ["mise"]
+    assert f"pins mise {mise.version}" in instructions(global_bin).read_text()
 
 
-def test_download_failure(
-    global_bin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(constants, "DARWIN", True)
+def test_checksum_mismatch_installs_nothing(global_bin: Path) -> None:
+    with serve(b"tampered"), pytest.raises(RuntimeError, match="checksum"):
+        mise.ensure()
+    assert os.listdir(global_bin) == []
+
+
+def test_download_failure(global_bin: Path) -> None:
     with (
-        patch(
-            "urllib.request.urlretrieve", side_effect=OSError("download failed")
-        ),
-        patch.object(mise.proc, "run") as run,
+        patch("urllib.request.urlopen", side_effect=OSError("download failed")),
         pytest.raises(OSError, match="download failed"),
     ):
         mise.ensure()
-    run.assert_not_called()
-    assert not (global_bin / "mise").exists()
+    assert os.listdir(global_bin) == []
 
 
 def test_unsupported_platform(
     global_bin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(constants, "DARWIN", False)
-    monkeypatch.setattr(constants, "LINUX", False)
-    with pytest.raises(SystemExit, match="Install mise"):
+    monkeypatch.setattr(constants, "SYSTEM_MACHINE", "freebsd_amd64")
+    with pytest.raises(SystemExit, match="no pinned mise for freebsd_amd64"):
         mise.ensure()
 
 
-@pytest.mark.parametrize(
-    ("version", "error"),
-    (
-        (
-            "2026.12.4",
-            r"needs mise 2026\.12\.5 or newer, but .* is 2026\.12\.4",
-        ),
-        ("mise-dev", "Cannot read the version"),
-    ),
-)
-def test_unsupported_existing_mise(
-    global_bin: Path, tmp_path: Path, version: str, error: str
-) -> None:
-    write_mise(tmp_path / "path" / "mise", version)
-    with pytest.raises(SystemExit, match=error):
-        mise.ensure()
-    assert not (global_bin / "mise").exists()
+def test_pins_match_the_compat_sync_example() -> None:
+    example = (
+        Path(__file__).parents[2] / "examples/mise/devenv/sync.py"
+    ).read_text()
+    assert f'VERSION = "{mise.version}"' in example
+    for target, sha256 in mise._assets.values():
+        assert f'"{target}",\n        "{sha256}",' in example
