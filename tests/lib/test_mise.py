@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import importlib.util
 import io
 import os
 import urllib.request
@@ -112,9 +113,12 @@ def test_unsupported_platform(
 
 
 def test_pins_match_the_compat_sync_example() -> None:
-    example = (
-        Path(__file__).parents[2] / "examples/mise/devenv/sync.py"
-    ).read_text()
-    assert f'VERSION = "{mise.version}"' in example
-    for target, sha256 in mise._assets.values():
-        assert f'"{target}",\n        "{sha256}",' in example
+    path = Path(__file__).parents[2] / "examples/mise/devenv/sync.py"
+    spec = importlib.util.spec_from_file_location("sync", path)
+    assert spec is not None and spec.loader is not None
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    assert example.MISE_VERSION == mise.version
+    pins = dict(mise._assets.values())
+    for target, sha256 in example.MISE_SHA256.items():
+        assert pins[target] == sha256
