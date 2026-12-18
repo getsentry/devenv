@@ -3,22 +3,41 @@ repos:
     hooks:
       - id: ruff-check
         name: ruff check
-        entry: .venv/bin/ruff check --fix
+        entry: uv run --locked ruff check --fix
         language: system
         types: [python]
       - id: ruff-format
         name: ruff format
-        entry: .venv/bin/ruff format
+        entry: uv run --locked ruff format
         language: system
         types: [python]
       - id: ty
         name: ty check
-        entry: .venv/bin/ty check
+        entry: uv run --locked ty check
         language: system
         types: [python]
+        pass_filenames: false
       - id: shellcheck
         name: shellcheck
-        entry: .venv/bin/shellcheck
+        entry: uv run --locked shellcheck
         language: system
         types: [shell]
         args: [--norc]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: check-yaml
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 0.38.2
+    hooks:
+      - id: check-github-actions
+      - id: check-github-workflows
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.32.0
+    hooks:
+      - id: zizmor
+        args: [--no-progress, --offline]

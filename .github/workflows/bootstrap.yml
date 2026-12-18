@@ -5,6 +5,9 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
 defaults:
   run:
     # enable xtrace by default
@@ -26,7 +29,9 @@ jobs:
       SNTY_DEVENV_BRANCH:
         "${{ github.event.pull_request && github.head_ref || github.ref_name }}"
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       # devenv no longer manages uv; linux users need to install it themselves
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
@@ -45,14 +50,16 @@ jobs:
         run: ./ci/devenv-bootstrap.sh
 
   bootstrap-macos:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 30
     env:
       DEVENV_FETCH_BRANCH: master
       SNTY_DEVENV_BRANCH:
         "${{ github.event.pull_request && github.head_ref || github.ref_name }}"
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       # devenv no longer manages uv; explicitly pin it, as sentry's sync
       # uses whatever uv is on PATH and brew's is too old to provision

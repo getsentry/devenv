@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sentry_devenv"
-version = "1.40.0"
+version = "1.41.0"
 authors = [
   { name="Joshua Li", email="joshua.li@sentry.io" },
   { name="Ian Woodard", email="ian.woodard@sentry.io" },
@@ -23,7 +23,6 @@ classifiers = [
 ]
 dependencies = [
   "typing_extensions",
-  "sentry-sdk>=3.0.0",
 ]
 
 [tool.setuptools.package-data]
@@ -33,6 +32,8 @@ dependencies = [
 find = {}
 
 [tool.ruff]
+# Apply excludes to the files prek passes by name, too.
+force-exclude = true
 target-version = "py313"
 line-length = 80
 
@@ -47,6 +48,9 @@ force-single-line = true
 required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.format]
+# Kept byte-identical with the devenv/sync.py copies in other repos. Its
+# trailing comma in raise SystemExit(...) would go with skip-magic-trailing-comma.
+exclude = ["examples/mise/devenv/sync.py"]
 skip-magic-trailing-comma = true
 
 

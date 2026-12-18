@@ -11,11 +11,11 @@ Co-Authored-By: <agent and model> <email>
 
 ## Commands
 
-- Set up: `uv sync`
-- Test: `uv run pytest tests/`
-- Test with coverage, as CI runs it: `uv run coverage erase && uv run coverage run -m pytest && uv run coverage report`
-- Lint, format, and type-check (ruff, ty, shellcheck): `uv run prek run --all-files`
-- Run your checkout against another repo: `uv run --project ~/code/devenv devenv sync` from that repo's root
+- Set up: `mise run setup`. `mise.toml` pins uv, and CI's `test`, `lint`, and `build` workflows install it from `mise.lock`.
+- Test: `uv run --locked pytest tests/`
+- Test with coverage, as CI runs it: `uv run --locked coverage erase && uv run --locked coverage run -m pytest && uv run --locked coverage report`
+- Lint, format, and type-check (ruff, ty, shellcheck): `uv run --locked prek run --all-files`
+- Run your checkout against another repo: `uv run --locked --project ~/code/devenv devenv sync` from that repo's root
 - Run the `bootstrap` workflow locally with `gh act`: `make test`
 
 ## Cross-repo upgrade checks
@@ -32,10 +32,12 @@ When you change devenv's internal Python pin or its Colima or Lima versions, smo
 ## Invariants
 
 - devenv's own Python is pinned to 3.13.18 in `.python-version` and `install-devenv.sh`.
+- `SETUP_REF` in `setup.sh` is the full 40-character SHA of a getsentry/setup `main` commit. To bump it, use the latest `main` SHA and link that commit in the PR.
 - `requires-python` in `pyproject.toml` stays a range (`>=3.13`). Repos such as sentry install devenv into their own venvs, and internal pypi must build it for every supported 3.13+. An exact pin makes the release uninstallable there.
 - Use `constants.DARWIN` and `constants.LINUX` for platform checks.
 - macOS gets the global tools (brew, docker CLI, colima, lima). Linux means apt-based (`dpkg` on PATH). On Linux, devenv installs no global tools, and `devenv bootstrap` exits if docker engine is missing.
-- direnv and the Sentry CLI install on both macOS and Linux. The Sentry CLI lives in its own install dir (`SENTRY_INSTALL_DIR`). Never link it into devenv's global bin: sentry's `.envrc` puts that dir ahead of `.venv/bin`, so the link would shadow the server `sentry`.
+- direnv, the Sentry CLI, and mise install on both macOS and Linux. mise is pinned to one version by sha256: `version` and `_assets` in `devenv/lib/mise.py`, `VERSION` and `ASSETS` in `examples/mise/devenv/sync.py` (byte-identical with the `devenv/sync.py` copies in other repos), `MISE_VERSION` and `MISE_SHA256` in `setup.sh`, the `sha256` of each `jdx/mise-action` step, and `min_version` in `mise.toml`. Bump them together. devenv runs only a mise whose sha256 matches, installs that release into its global bin otherwise, and turns off `mise self-update` there. `tests/test_sync.py` runs the real mise, so `uv run --locked pytest` needs the pinned mise on PATH. The Sentry CLI lives in its own install dir (`SENTRY_INSTALL_DIR`). Never link it into devenv's global bin: sentry's `.envrc` puts that dir ahead of `.venv/bin`, so the link would shadow the server `sentry`.
+- In a repo with `mise.toml`, `devenv sync` runs mise and skips `sync.py`. That `sync.py` is `examples/mise/devenv/sync.py`, which repos copy for devenv 1.40.0 and older. It must work with only the standard library, because those releases run it in-process. Keep mise's config and task rules in mise.
 
 ## Map
 
@@ -44,5 +46,6 @@ When you change devenv's internal Python pin or its Colima or Lima versions, smo
 - `devenv/checks/`: builtin `devenv doctor` checks
 - `tests/`: mirrors the `devenv/` layout
 - `install-devenv.sh`: installer for the global devenv
+- `setup.sh`: public bootstrap for new laptops that hands off to the internal getsentry/setup (work in progress)
 - `ci/`: scripts for the `bootstrap` and `integration` workflows
 - Releases: the `Release` workflow (`.github/workflows/release.yml`) runs craft, which calls `scripts/bump-version.sh`

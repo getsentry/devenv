@@ -30,6 +30,26 @@ Install the latest uv first with `brew install uv`. If the script can't find uv,
 
 To update the global devenv, run `devenv update`.
 
+That upgrades `sentry-devenv` inside the existing virtualenv at `~/.local/share/sentry-devenv/venv`. It cannot replace that virtualenv's Python. When the Python pin in `install-devenv.sh` has changed, `devenv update` reruns the installer, including `devenv update <version>`. If the installed devenv is older than that check, or the update still says the release requires a different Python, rerun the installer above.
+
+## New laptop setup (work in progress)
+
+`setup.sh` is a pilot for setting up a new Sentry engineering laptop with [getsentry/setup](https://github.com/getsentry/setup). It is not the official setup yet. Use [Install](#install) for devenv.
+
+```
+curl -fsSL https://raw.githubusercontent.com/getsentry/devenv/main/setup.sh | sh
+```
+
+It needs macOS 26 or newer on Apple silicon, and a GitHub account in the `getsentry` organization with SSO. The script:
+
+1. installs the pinned mise to `~/.local/bin/mise`, unless the mise there has the pinned sha256, and turns off `mise self-update` for it
+2. installs gh through mise from a checksum-pinned lockfile
+3. logs gh in to github.com in the browser, unless gh is logged in or `GH_TOKEN` is set
+4. downloads the internal getsentry/setup repository to `~/.local/share/sentry-setup/src`, at `SENTRY_SETUP_REF` (default: the commit `SETUP_REF` in `setup.sh`)
+5. runs setup's `install.sh` with the script's arguments
+
+It does not install devenv.
+
 ## Commands
 
 Run `devenv --help` for the full list.
@@ -49,7 +69,9 @@ Clones any GitHub repository in the form `[org]/[reponame]` over SSH into your c
 
 `devenv sync`
 
-Runs the repo's `sync.py` from the [repo config directory](#repository-configuration). `sync.py` defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
+In repos with a `mise.toml` at the Git root, runs `mise install`, then the repo's `setup` mise task if the repo defines one, and skips `sync.py`. See [mise](#mise). Other repos run `sync.py`.
+
+`sync.py` lives in the [repo config directory](#repository-configuration) and defines `main(context: dict[str, str]) -> int`. The `context` keys are `reporoot`, `repo`, and `coderoot`. `sync.py` should:
 
 - install any tools the repo needs
 - create the dev environment, or bring it up to date
@@ -70,8 +92,9 @@ Builtin checks live in `devenv.checks`. A repo can add its own checks in the `ch
 
 Updates the global devenv installation and the global tools. Pass a version to install that version.
 
-If your devenv is old enough that it has no `update` command, run:
-`uv pip install --python ~/.local/share/sentry-devenv/venv/bin/python -U sentry-devenv`
+The update installs into the current virtualenv. If the Python pin in the installer has changed, this command reruns `install-devenv.sh` before installing. A repo's minimum-version error tells you to run `devenv update <version>`, and that form does the same Python check.
+
+If your devenv is old enough that it has no `update` command, or the update fails because the release requires a newer Python, rerun the installer in [Install](#install). `uv pip install` into the existing virtualenv hits the same Python constraint.
 
 `devenv colima start`
 
@@ -90,7 +113,8 @@ Everything devenv needs is in `~/.local/share/sentry-devenv`.
 `~/.local/share/sentry-devenv/bin` contains:
 
 - `devenv` itself
-- `direnv`, if direnv was not already on your PATH. devenv relies on direnv and a minimal [`[reporoot]/.envrc`](#direnv) to add `[reporoot]/.devenv/bin` to PATH.
+- `direnv`, if direnv was not already on your PATH. Repos that keep tools in `[reporoot]/.devenv/bin` use direnv and a minimal [`[reporoot]/.envrc`](#direnv) to put that dir on PATH. Repos that use [mise](#mise) need neither.
+- `mise` 2026.12.8, the one version devenv runs (`version` in `devenv/lib/mise.py`). devenv uses a mise on your PATH or at `~/.local/bin/mise` only when its sha256 matches that release. Otherwise it downloads the release into its global bin, checks the sha256, and turns off `mise self-update` for that copy. A newer devenv release moves the pin.
 - on macOS only, the global tools: the `docker` CLI, `colima`, and `lima`. On Linux, install docker engine yourself. `devenv bootstrap` exits if it is missing.
 
 devenv also installs the [Sentry CLI](https://cli.sentry.dev) where its own installer would (`$SENTRY_INSTALL_DIR`, else usually `~/.local/bin`), unless it's already there, and adds that dir to PATH in your shell rc. It isn't linked into `~/.local/share/sentry-devenv/bin`: in a sentry checkout, the virtualenv's server `sentry` has to win, and it hands commands it doesn't have to the Sentry CLI. After that, the CLI updates itself (`sentry cli upgrade`).
@@ -99,7 +123,7 @@ devenv also installs the [Sentry CLI](https://cli.sentry.dev) where its own inst
 
 `devenv` is installed with uv in a virtualenv at `~/.local/share/sentry-devenv/venv`.
 That virtualenv uses the Python at `~/.local/share/sentry-devenv/python`.
-It has no pip; `devenv update` uses `uv pip` to update it.
+It has no pip; `devenv update` uses `uv pip` to update it. `uv pip` keeps the virtualenv's current Python, so a Python upgrade reruns `install-devenv.sh`.
 
 ### Global configuration
 
@@ -130,6 +154,8 @@ The [examples](#examples) show the other sections.
 ## Examples
 
 Skip to:
+
+- [mise](#mise)
 - [direnv](#direnv)
 - [python](#python)
 - [node](#node)
@@ -138,9 +164,29 @@ Skip to:
 - [gcloud](#gcloud)
 - [terraform](#terraform)
 
+### mise
+
+devenv is moving to [mise](https://mise.jdx.dev/). A migrated repo has a `mise.toml` at the Git root that pins its tools, and a committed `mise.lock` generated with `mise lock`. A `setup` task runs the steps that `sync.py` used to run, such as installing dependencies.
+
+```toml
+[tools]
+node = "24.11.1"
+
+[tasks.setup]
+run = ["pnpm install --frozen-lockfile"]
+```
+
+devenv uses mise only in a repo with `mise.toml` at the Git root. Other mise config file names do not count.
+
+In such a repo, `devenv sync` installs mise if it is missing, runs `mise install`, and then runs `mise run setup` if the setup task that mise would run comes from the repo. A `setup` task in your global mise config or in a parent directory never runs. devenv skips the repo's `sync.py`. A fresh `devenv fetch` runs sync for you. Where mise is installed, `mise run setup` does the same without devenv.
+
+Move a repo to mise in one change: port every `sync.py` step to the `setup` task. devenv 1.40.0 and older do not know `mise.toml` and run `sync.py`, so replace the repo config directory with [`examples/mise/devenv/`](examples/mise/devenv): an empty `config.ini` and a `sync.py` that installs mise if it is missing, then runs `mise install` and `mise run setup`. Copy it unchanged into `[reporoot]/devenv/`, and delete `.devenv/config.ini` and `.devenv/sync.py`. Do not set `minimum_version`: with these files, every devenv release can sync the repo.
+
+Run a pinned tool with `mise exec -- <command>`, or a task with `mise run <task>`. Neither needs shell activation or direnv. To move interactive shell setup to mise too, see the [mise guide to migrating from direnv](https://mise.jdx.dev/direnv.html).
+
 ### direnv
 
-Every repo needs a minimal `[reporoot]/.envrc`:
+To put devenv and the repo's tools on your shell's `PATH` with direnv, add this to `[reporoot]/.envrc`.
 
 ```bash
 if [[ -f "${PWD}/.env" ]]; then
@@ -231,17 +277,16 @@ def main(context: dict[str, str]) -> int:
     return 0
 ```
 
-If you want a different node version, first fill in the matching URLs from https://nodejs.org/dist/ in `config.ini`. Then ask dev-infra to mirror them to GCS.
+If you want a different node version, fill in the matching URLs and SHA-256s from https://nodejs.org/dist/ (each release's `SHASUMS256.txt`) in `config.ini`.
 
 `[reporoot]/devenv/config.ini`
 ```ini
 [node]
-# upstream (https://nodejs.org/dist/) is not reliable enough so we've mirrored it to GCS
-darwin_x86_64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v20.13.1-darwin-x64.tar.xz
+darwin_x86_64 = https://nodejs.org/dist/v20.13.1/node-v20.13.1-darwin-x64.tar.xz
 darwin_x86_64_sha256 = c83bffeb4eb793da6cb61a44c422b399048a73d7a9c5eb735d9c7f5b0e8659b6
-darwin_arm64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v20.13.1-darwin-arm64.tar.xz
+darwin_arm64 = https://nodejs.org/dist/v20.13.1/node-v20.13.1-darwin-arm64.tar.xz
 darwin_arm64_sha256 = e8a8e78b91485bc95d20f2aa86201485593685c828ee609245ce21c5680d07ce
-linux_x86_64 = https://storage.googleapis.com/sentry-dev-infra-assets/node/node-v20.13.1-linux-x64.tar.xz
+linux_x86_64 = https://nodejs.org/dist/v20.13.1/node-v20.13.1-linux-x64.tar.xz
 linux_x86_64_sha256 = efc0f295dd878e510ab12ea36bbadc3db03c687ab30c07e86c7cdba7eed879a9
 # used for autoupdate
 version = v20.13.1
