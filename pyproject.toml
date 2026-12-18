@@ -13,7 +13,7 @@ authors = [
 description = "Utilities for setting up a Sentry development environment"
 readme = "README.md"
 # a range, not the exact pin, so repos like sentry can install devenv into
-# their own 3.13 venvs and internal pypi can build it.
+# their own 3.13 venvs.
 # .python-version pins devenv's own interpreter.
 requires-python = ">=3.13"
 classifiers = [
