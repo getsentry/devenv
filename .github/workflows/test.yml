@@ -22,5 +22,7 @@ jobs:
           version: 2026.12.8
           sha256: c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d
           install_args: uv
-      - run: uv sync
-      - run: uv run coverage erase && uv run coverage run -m pytest && uv run coverage report
+      - run: uv sync --locked
+      - run: uv run --locked coverage erase
+      - run: uv run --locked coverage run -m pytest
+      - run: uv run --locked coverage report

@@ -11,4 +11,4 @@ _.file = ".env"
 
 [tasks.setup]
 description = "Sync the virtualenv"
-run = ["uv sync --frozen"]
+run = ["uv sync --locked"]
