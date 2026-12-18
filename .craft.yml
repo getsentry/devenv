@@ -5,5 +5,3 @@ versioning:
   policy: manual
 targets:
   - name: pypi
-  - name: sentry-pypi
-    internalPypiRepo: getsentry/pypi
