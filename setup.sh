@@ -13,7 +13,7 @@ MISE_VERSION=2026.12.8
 # SHASUMS256.txt of the release; matches the GitHub release asset digest.
 MISE_SHA256=1941b8ff0f17bbe138f724200fedfa9e58e4d91557f168c8e2f32060ff2fc66d
 # getsentry/setup commit to run. A devenv PR bumps it; see AGENTS.md.
-SETUP_REF=3941c327dc8aea3b9e2c2a6505c586c76308f51e
+SETUP_REF=cca82c2e8ea9e82bea0dc44915f58758f147546f
 
 die() {
 	printf 'setup.sh: %s\n' "$*" >&2
