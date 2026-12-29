@@ -224,7 +224,7 @@ from devenv.lib import proc
 def main(context: dict[str, str]) -> int:
     # reporoot/.venv is the default venv location
     print(f"syncing .venv ...")
-    proc.run(("uv", "sync", "--frozen", "--quiet"))
+    proc.run(("uv", "sync", "--locked", "--quiet"))
 
     return 0
 ```
